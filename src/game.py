@@ -3,19 +3,23 @@ from typing import List, Tuple
 from src.board import Board
 from src.enums import Directions, GameState
 from src.logs import Logs
+from src.tile import Tile
+from src.deck import Deck
 
 logs = Logs()
 
 class GameEngine:
     _board: Board = None
+    _deck = None
+    _next_tile = None
     _score = 0
     _moves = 0
     _state = 0
-    _next_tile = None
 
     def __init__(self, length=4, width=4):
         """Initialize game with board and tile class, set up initial state."""
         self._board = Board(length, width)
+        self._deck = Deck()
             
     def make_move(self, direction: Directions):
         """
@@ -48,14 +52,17 @@ class GameEngine:
     
     def setup_initial_state(self):
         """Place starting tiles on board (typically 9 tiles: four 1s, four 2s, one 3)."""
-        if self._board is not None:
+        if self._board is not None and self._deck is not None:
             self._board.set_start_tiles()
+            self._next_tile = self._deck.draw_next_tile()
             self._state = GameState.ONGOING
             self._next_tile = self._generate_next_tile_chance()
         else:
             logs.getError("Board not initialized")
 
     def _generate_next_tile_chance(self):
+        if len(self._deck) == 0:
+            self._deck = []
         tile = random.choices(
             population=[1, 2, 3],
             weights=[0.245, 0.245, 0.01],
@@ -77,9 +84,9 @@ class GameEngine:
             # Default weighted random
             return self._generate_next_tile_chance()
     
-    def _generate_next_tile(self):
-        self._nextTile = self._get_next_tile_value_adaptive()
-        return self._nextTile
+    def _generate_next_tile_value(self):
+        new_tile_value = self._get_next_tile_value_adaptive()
+        return new_tile_value
     
     def _is_valid_move(self, direction):
         """Check if any tiles can move/merge in given direction."""
@@ -90,8 +97,20 @@ class GameEngine:
         return self._board.move(direction)
     
     def _add_new_tile(self, direction):
-        """Add new tile on opposite edge from move direction."""
-        pass
+        """Place the previewed next tile on the opposite edge from the move direction,
+        then generate the following preview."""
+        empty_tiles = self._get_spawn_positions(direction)
+        if len(empty_tiles) > 0 :
+            row, col = random.choice(empty_tiles)
+
+            # Place the tile that was previewed before this move
+            self._board.set_tile(row, col, Tile(self._next_tile))
+
+            # Pick the tile to preview for the next move
+            self._next_tile = self._generate_next_tile_value()
+
+            return True  # Successfully added tile
+        return False  # No space available; keep the same preview
 
     def _get_spawn_positions(self, direction: Directions) -> List[Tuple[int, int]]:
         """Get valid positions where new tiles can spawn based on move direction."""
@@ -104,6 +123,7 @@ class GameEngine:
             return self._board.get_empty_positions_on_edge('right')
         elif direction == Directions.RIGHT:
             return self._board.get_empty_positions_on_edge('left')
+        return []
     
     def _update_score(self):
         """Update the current score based on board state."""
