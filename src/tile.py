@@ -1,17 +1,18 @@
-from src.logs import Logs
+from dataclasses import dataclass
 
+from src.logs import Logs
 
 logs = Logs()
 
+@dataclass(frozen=True)
 class Tile:
     """A class representing a tile in Threes!."""
-    _value = None
+    _value: int = 0
     _accepted_basics = [0, 1, 2]
 
-    def __init__(self, value):
-        if value not in self._accepted_basics and (value < 3 or value % 3 != 0):
-            return
-        self._value = value
+    def __post_init__(self):
+        if self._value not in self._accepted_basics and (self._value < 3 or self._value % 3 != 0):
+            raise ValueError(f"Invalid tile value: {self._value}")
 
     def get_value(self):
         return self._value
@@ -42,3 +43,9 @@ class Tile:
             logs.getWarning("Tile value is None")
             return True
         return self._value == 0
+
+    def __repr__(self):
+        return f"{self._value}"
+
+
+EMPTY = Tile(0)

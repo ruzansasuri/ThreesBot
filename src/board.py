@@ -1,24 +1,26 @@
 
 
 import random
-from typing import List, Tuple
+from typing import Dict, List, Tuple
+
 from src.enums import GameState
 from src.enums import Directions
 from src.logs import LEVELS, Logs
-from src.tile import Tile
+from src.tile import Tile, EMPTY
 
+Grid = List[List[Tile]]
+NextMoves = Dict[Directions, Grid | None]
 
 logs = Logs()
 
 
 class Board:
     _board = None
-    _numTiles = 0
     _lenght = None
     _width = None
 
     def __init__(self, length=4, width=4) -> None:
-        self._board = [[Tile(0) for _ in range(width)] for _ in range(length)] # Initialize an empty board 
+        self._board = [[EMPTY for _ in range(width)] for _ in range(length)] # Initialize an empty board 
         self._numTiles = 0
         self.length = length
         self.width = width
@@ -30,18 +32,17 @@ class Board:
         if len(state) != self.length or any(len(row) != self.width for row in state):
             return False
         self._board = state
-        self._numTiles = sum(1 for row in state for cell in row if cell != 0)
+        self._numTiles = sum(1 for row in state for cell in row if not cell.is_empty())
         return True
     
-    def set_start_tiles(self, num_each_tiles=4) -> bool:
-        tiles = [1] * num_each_tiles + [2] * num_each_tiles + [3] * num_each_tiles
-        for tile in tiles:
+    def set_start_tiles(self, initial_tiles: List[Tile]) -> bool:
+        for tile in initial_tiles:
             random_pos = (random.randint(0, self.length - 1), random.randint(0, self.width - 1))
             while self.is_occupied(*random_pos):
                 random_pos = (random.randint(0, self.length - 1), random.randint(0, self.width - 1))
-            self.set_tile(random_pos[0], random_pos[1], Tile(tile))
+            self.set_tile(random_pos[0], random_pos[1], tile)
 
-        self._numTiles = len(tiles)
+        self._numTiles = len(initial_tiles)
         return True
     
     def get_tile(self, row, col) -> Tile:
@@ -100,7 +101,7 @@ class Board:
         current_tile = self.get_tile(row, col)
         
         # Get the next position in the direction
-        next_row, next_col = row + direction.value[0], col + direction.value[1]  
+        next_row, next_col = row - direction.value[0], col - direction.value[1]  
         
         # If next position is out of bounds, can't move
         if not self._is_valid_position(next_row, next_col):
@@ -126,7 +127,7 @@ class Board:
     def merge_tiles(self, tile1: Tile, tile2: Tile) -> Tuple[Tile, Tile]:
         if not tile1 or not tile2:
             return None
-        return Tile(0), tile1.merge(tile2)
+        return EMPTY, tile1.merge(tile2)
         
     def get_empty_positions_on_edge(self, edge: str) -> List[Tuple[int, int]]:
         positions = []
@@ -206,7 +207,7 @@ class Board:
                 # Check for movement
                 if curr_tile.is_empty() and not next_tile.is_empty():
                     self._board[current_row][current_col] = self._board[next_row][next_col]
-                    self._board[next_row][next_col] = Tile(0)
+                    self._board[next_row][next_col] = EMPTY
                     moved = True
                     logs.getDebug("moved without merge")
                 
@@ -214,7 +215,7 @@ class Board:
                 if curr_tile.can_merge(next_tile):
                     print(curr_tile.get_value(), next_tile.get_value())
                     self._board[current_row][current_col] = curr_tile.merge(next_tile)
-                    next_tile = Tile(0)
+                    next_tile = EMPTY
                     self._board[next_row][next_col] = next_tile
                     moved = True
                     logs.getDebug(f"merged into {curr_tile}")
@@ -225,6 +226,88 @@ class Board:
             logs.getWarning(f"No tiles moved when moving {direction.name}")
 
         return moved
+
+    def get_next_moves(self) -> NextMoves:
+        """Play out every direction. Value is the resulting grid, or None if that direction does nothing."""
+        next_moves = {}
+        for direction in Directions:
+            next_moves[direction] = self.find_turn(direction)
+            logs.getDebug(f"{direction.name}: {next_moves[direction]}")
+        return next_moves
+
+    def set_grid(self, grid: Grid) -> None:
+        self._board = grid
+        self._numTiles = sum(1 for row in grid for tile in row if not tile.is_empty())
+
+    def find_turn(self, direction: Directions, grid: Grid=None) -> Grid | None:
+            """
+            Move and merge tiles in the given direction.
+            The term next_tile might be confusing. Think of it as a FIFO queue. 
+            We start at the beginning and the "next item" will be the one that moves into the current items spot.
+            
+            Args:
+                direction: Direction to move (DIRECTIONS enum)
+            Returns:
+                Grid if something moved, None if nothing moved.
+            """
+            grid = [row[:] for row in (grid if grid is not None else self._board)]
+
+            moved = False
+            if direction in (Directions.UP, Directions.LEFT):
+                primary_range = range(self.length)
+                secondary_range = range(self.length)
+            else:  # DOWN or RIGHT
+                primary_range = range(self.length - 1, -1, -1)
+                secondary_range = range(self.length - 1, -1, -1)
+            
+            # logs.getDebug(f"p: {primary_range}, s: {secondary_range}")
+            # Process each line (row or column) independently
+            for primary_idx in primary_range:
+                for secondary_idx in secondary_range:
+                    # Determine actual row/col based on direction
+                    if direction in (Directions.UP, Directions.DOWN):
+                        row, col = secondary_idx, primary_idx
+                    else:  # LEFT or RIGHT
+                        row, col = primary_idx, secondary_idx
+            
+                    curr_tile = grid[row][col]
+                    
+                    # Find the furthest valid position for this tile
+                    current_row, current_col = row, col
+                    
+                    next_row = current_row + direction.value[0]
+                    next_col = current_col + direction.value[1]
+    
+                    
+                    # logs.getDebug(f"r{row}, c{col}")
+                    # logs.getDebug(f"nr{next_row}, nc{next_col}")
+                    
+                    if not self._is_valid_position(next_row, next_col):
+                        # logs.getDebug("nr, nc not valid")
+                        continue
+    
+                    next_tile = grid[next_row][next_col]
+                    # Ignore if next tile is empty
+                    if next_tile.is_empty():
+                        # logs.getDebug("nr, nc empty")
+                        continue
+    
+                    # Check for movement
+                    if curr_tile.is_empty() and not next_tile.is_empty():
+                        grid[current_row][current_col] = grid[next_row][next_col]
+                        grid[next_row][next_col] = EMPTY
+                        moved = True
+                        # logs.getDebug("moved without merge")
+                    # Check for merge
+                    elif curr_tile.can_merge(next_tile):
+                        # print(curr_tile.get_value(), next_tile.get_value())
+                        grid[current_row][current_col] = curr_tile.merge(next_tile)
+                        next_tile = EMPTY
+                        grid[next_row][next_col] = next_tile
+                        moved = True
+                        # logs.getDebug(f"merged into {curr_tile}")
+
+            return grid if moved else None
 
     def get_all_tiles(self) -> List[Tile]:
         return [tile for row in self._board for tile in row if tile and not tile.is_empty()]
@@ -271,7 +354,7 @@ class Board:
         for row in self._board:
             print("|", end="")
             for i, tile in enumerate(row):
-                if tile == 0:
+                if tile.is_empty():
                     # Empty cell
                     content = " " * cell_width
                 else:
