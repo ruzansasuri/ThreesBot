@@ -1,22 +1,23 @@
-from src.logs import Logs
+from dataclasses import dataclass
 
+from src.logs import Logs
 
 logs = Logs()
 
+@dataclass(frozen=True)
 class Tile:
     """A class representing a tile in Threes!."""
-    _value = None
+    _value: int = 0
     _accepted_basics = [0, 1, 2]
 
-    def __init__(self, value):
-        if value not in self._accepted_basics and (value < 3 or value % 3 != 0):
-            return
-        self._value = value
+    def __post_init__(self):
+        if self._value not in self._accepted_basics and (self._value < 3 or self._value % 3 != 0):
+            raise ValueError(f"Invalid tile value: {self._value}")
 
     def get_value(self):
         return self._value
     
-    def canMerge(self, other):
+    def can_merge(self, other):
         if self._value is None or other._value is None or self._value <= 0 or other._value <= 0 :
             return False
         if (self._value == 1 and other._value == 2) or (self._value == 2 and other._value == 1):
@@ -27,12 +28,12 @@ class Tile:
             return True
         return False
     
-    def _merge(self, other):
-        newTile = Tile(self._value + other._value)
+    def _merge(self, other: 'Tile'):
+        newTile = Tile(self._value + other.get_value())
         return newTile
     
-    def merge(self, other):
-        if not self.canMerge(other):
+    def merge(self, other: 'Tile'):
+        if not self.can_merge(other):
             logs.getError("Tiles cannot be merged")
             return None
         return self._merge(other)
@@ -42,3 +43,9 @@ class Tile:
             logs.getWarning("Tile value is None")
             return True
         return self._value == 0
+
+    def __repr__(self):
+        return f"{self._value}"
+
+
+EMPTY = Tile(0)

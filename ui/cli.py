@@ -22,15 +22,14 @@ class GameRunner:
             logs.getError("Game engine not initialized")
             return       
         self._game_engine.setup_initial_state()
-        print("🎮 Welcome to Threes!")
-        print("Controls: l=Left, r=Right, u=Up, d=Down, q=Quit")
-        print("-" * 40)
         
         # Main game loop
         while True:
             # Clear screen and show current state
             self.clear_screen()
+            self.display_header()
             self._game_engine.display()
+            self.display_game_info()
             game_info = self._game_engine.get_game_info()
             # Check if game is over
             if game_info and game_info['state'] != GameState.ONGOING:
@@ -55,6 +54,11 @@ class GameRunner:
             else:
                 logs.getWarning(f"Invalid input {move}")
                 input(f"❓ {Messages.BAD_INPUT} Press Enter...")
+
+    def display_header(self):
+        print("🎮 Welcome to Threes!")
+        print("Controls: l=Left, r=Right, u=Up, d=Down, q=Quit")
+        print("-" * 40)
     
     def display_game_info(self):
         """Display current score and game info."""

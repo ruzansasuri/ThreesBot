@@ -57,6 +57,12 @@ class Logs:
         if self._level == logging.DEBUG:
             self._printMessage(msg, logging.ERROR)
 
+    def getDebug(self, msg):
+        if self._logs is not None:
+            self._logs.debug
+        if self._level == logging.DEBUG:
+            self._printMessage(msg, logging.DEBUG)
+
     def _printMessage(self, msg="", level=logging.INFO):
         match level:
             case logging.DEBUG:

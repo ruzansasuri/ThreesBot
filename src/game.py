@@ -1,21 +1,27 @@
 import random
 from typing import List, Tuple
-from src.board import Board
+
+from src.board import Board, NextMoves
 from src.enums import Directions, GameState
 from src.logs import Logs
+from src.tile import Tile
+from src.deck import Deck
 
 logs = Logs()
 
 class GameEngine:
     _board: Board = None
-    _score = 0
-    _moves = 0
-    _state = 0
+    _deck = None
     _next_tile = None
+    _score = 0
+    _state = 0
+    _moves = 0
+    _next_moves: NextMoves = None
 
     def __init__(self, length=4, width=4):
         """Initialize game with board and tile class, set up initial state."""
         self._board = Board(length, width)
+        self._deck = Deck()
             
     def make_move(self, direction: Directions):
         """
@@ -30,68 +36,52 @@ class GameEngine:
         if self._state != GameState.ONGOING:
             return False
 
-        # Check if move is valid
-        valid = self._is_valid_move(direction)
-        if not valid:
+        new_grid = self._next_moves.get(direction)   # the precomputed result for this direction
+        if new_grid is None:                         # nothing would move, or a bad direction
             return False
-        
-        # Perform the move
-        moved = self._execute_move(direction)
-        if moved:
-            self._moves += 1
-            self._add_new_tile(direction)
-            self._update_score()
-            self._check_game_state()
-            return True
 
-        return False
+        self._board.set_grid(new_grid)               # this result becomes the real board
+        self._moves += 1
+        self._add_new_tile(direction)                # place the previewed tile, draw the next one
+        self._update_score()
+        self._check_game_state()                     # win check
+        self._refresh_next_moves()                   # results for the next turn; sets GAME_OVER if none
+        return True
+
+    def _refresh_next_moves(self):
+        """Work out every direction's result; the game is over if none of them do anything."""
+        self._next_moves = self._board.get_next_moves()
+        if all(grid is None for grid in self._next_moves.values()):
+            self._state = GameState.GAME_OVER
     
     def setup_initial_state(self):
         """Place starting tiles on board (typically 9 tiles: four 1s, four 2s, one 3)."""
-        if self._board is not None:
-            self._board.set_start_tiles()
+        if self._board is not None and self._deck is not None:
+            start_tiles = self._deck.get_initial_state()
+            self._board.set_start_tiles(start_tiles)
+            self._next_tile = self._deck.draw_tile()
             self._state = GameState.ONGOING
-            self._next_tile = self._generate_next_tile_chance()
+            self._update_score()
+            self._refresh_next_moves() 
         else:
             logs.getError("Board not initialized")
 
-    def _generate_next_tile_chance(self):
-        tile = random.choices(
-            population=[1, 2, 3],
-            weights=[0.245, 0.245, 0.01],
-            k=1
-        )[0]
-        return tile
-    
-    def _get_next_tile_value_adaptive(self):
-        """Adaptive tile generation based on board state."""
-        # Count existing 1s and 2s
-        ones, twos = self._board.count_ones_twos()
-        
-        # Adjust probabilities to maintain balance
-        if ones > twos * 2:  # Too many 1s
-            return 2
-        elif twos > ones:    # Too many 2s  
-            return 1
-        else:
-            # Default weighted random
-            return self._generate_next_tile_chance()
-    
-    def _generate_next_tile(self):
-        self._nextTile = self._get_next_tile_value_adaptive()
-        return self._nextTile
-    
-    def _is_valid_move(self, direction):
-        """Check if any tiles can move/merge in given direction."""
-        return self._board.can_move(direction)
 
-    def _execute_move(self, direction: Directions) -> bool:
-        """Execute the move and return if anything actually moved."""
-        return self._board.move(direction)
-    
     def _add_new_tile(self, direction):
-        """Add new tile on opposite edge from move direction."""
-        pass
+        """Place the previewed next tile on the opposite edge from the move direction,
+        then generate the following preview."""
+        empty_tiles = self._get_spawn_positions(direction)
+        if len(empty_tiles) > 0 :
+            row, col = random.choice(empty_tiles)
+
+            # Place the tile that was previewed before this move
+            self._board.set_tile(row, col, self._next_tile)
+
+            # Pick the tile to preview for the next move
+            self._next_tile = self._deck.draw_tile()
+
+            return True  # Successfully added tile
+        return False  # No space available; keep the same preview
 
     def _get_spawn_positions(self, direction: Directions) -> List[Tuple[int, int]]:
         """Get valid positions where new tiles can spawn based on move direction."""
@@ -104,6 +94,7 @@ class GameEngine:
             return self._board.get_empty_positions_on_edge('right')
         elif direction == Directions.RIGHT:
             return self._board.get_empty_positions_on_edge('left')
+        return []
     
     def _update_score(self):
         """Update the current score based on board state."""
@@ -121,24 +112,13 @@ class GameEngine:
                         power = (value // 3).bit_length() - 1
                         total += 3 ** (power + 1)
         
-        self.score = total
-    
-    def _check_game_state(self):
-        """Check if the game is over or won."""
-        if self._board.is_full() and not self._has_valid_moves():
-            self.state = GameState.GAME_OVER
-        
-        # Optional: Check for win condition (e.g., reaching 6144 tile)
-        max_tile = max((tile.get_value() for tile in self._board.get_all_tiles() if tile), default=0)
-        if max_tile >= 6144:  # Adjust this threshold as needed
-            self.state = GameState.WON
+        self._score = total
 
-    def _has_valid_moves(self) -> bool:
-        """Check if any valid moves remain."""
-        for direction in Directions:
-            if self._is_valid_move(direction):
-                return True
-        return False
+    def _check_game_state(self):
+        """Check if the game is won. Game over is handled by _refresh_next_moves."""
+        max_tile = max((tile.get_value() for tile in self._board.get_all_tiles()), default=0)
+        if max_tile >= 6144:  # Adjust this threshold as needed
+            self._state = GameState.WON
     
     def get_game_info(self):
         """Return dict with current score, moves, state, next tile, board."""
