@@ -9,10 +9,14 @@ from src.deck import Deck
 
 logs = Logs()
 
+BONUS_MIN_MAX_TILE = 48     # bonus tiles start once the board has a 48
+BONUS_CHANCE = 1 / 21       # chance the next tile is a bonus instead of a deck card
+BONUS_HINT_SIZE = 3         # the preview shows up to 3 possible bonus values
+
 class GameEngine:
     _board: Board = None
     _deck = None
-    _next_tile = None
+    _next_tiles = None          # choices for the next tile: [tile], or up to 3 possible bonus tiles
     _score = 0
     _state = 0
     _moves = 0
@@ -36,13 +40,13 @@ class GameEngine:
         if self._state != GameState.ONGOING:
             return False
 
-        new_grid = self._next_moves.get(direction)   # the precomputed result for this direction
-        if new_grid is None:                         # nothing would move, or a bad direction
+        result = self._next_moves.get(direction)     # the precomputed result for this direction
+        if result is None:                           # nothing would move, or a bad direction
             return False
 
-        self._board.set_grid(new_grid)               # this result becomes the real board
+        self._board.set_grid(result.grid)            # this result becomes the real board
         self._moves += 1
-        self._add_new_tile(direction)                # place the previewed tile, draw the next one
+        self._add_new_tile(result.spawn_cells)       # place the previewed tile in a moved line, draw the next one
         self._update_score()
         self._check_game_state()                     # win check
         self._refresh_next_moves()                   # results for the next turn; sets GAME_OVER if none
@@ -51,7 +55,7 @@ class GameEngine:
     def _refresh_next_moves(self):
         """Work out every direction's result; the game is over if none of them do anything."""
         self._next_moves = self._board.get_next_moves()
-        if all(grid is None for grid in self._next_moves.values()):
+        if all(result is None for result in self._next_moves.values()):
             self._state = GameState.GAME_OVER
     
     def setup_initial_state(self):
@@ -59,7 +63,7 @@ class GameEngine:
         if self._board is not None and self._deck is not None:
             start_tiles = self._deck.get_initial_state()
             self._board.set_start_tiles(start_tiles)
-            self._next_tile = self._deck.draw_tile()
+            self._draw_next_tile()
             self._state = GameState.ONGOING
             self._update_score()
             self._refresh_next_moves() 
@@ -67,35 +71,41 @@ class GameEngine:
             logs.getError("Board not initialized")
 
 
-    def _add_new_tile(self, direction):
-        """Place the previewed next tile on the opposite edge from the move direction,
-        then generate the following preview."""
-        empty_tiles = self._get_spawn_positions(direction)
-        if len(empty_tiles) > 0 :
-            row, col = random.choice(empty_tiles)
+    def _add_new_tile(self, spawn_cells: List[Tuple[int, int]]):
+        """Place the previewed next tile at the far end of a randomly chosen line that moved,
+        then draw the following preview."""
+        row, col = random.choice(spawn_cells)
 
-            # Place the tile that was previewed before this move
-            self._board.set_tile(row, col, self._next_tile)
+        # Place one of the previewed choices (only one unless it's a bonus)
+        self._board.set_tile(row, col, random.choice(self._next_tiles))
 
-            # Pick the tile to preview for the next move
-            self._next_tile = self._deck.draw_tile()
+        # Pick the tile to preview for the next move
+        self._draw_next_tile()
 
-            return True  # Successfully added tile
-        return False  # No space available; keep the same preview
+    def _draw_next_tile(self):
+        """Set the choices for the next tile.
+        Once the board has a 48, 1 in 21 draws is a bonus (up to 3 possible values);
+        otherwise a single deck card. The deck is untouched on bonus draws."""
+        max_tile = self._board.get_max_tile()
+        if max_tile >= BONUS_MIN_MAX_TILE and random.random() < BONUS_CHANCE:
+            self._next_tiles = self._bonus_choices(max_tile)
+        else:
+            self._next_tiles = [self._deck.draw_tile()]
 
-    def _get_spawn_positions(self, direction: Directions) -> List[Tuple[int, int]]:
-        """Get valid positions where new tiles can spawn based on move direction."""
-        # New tiles spawn on the opposite edge of the move direction
-        if direction == Directions.UP:
-            return self._board.get_empty_positions_on_edge('bottom')
-        elif direction == Directions.DOWN:
-            return self._board.get_empty_positions_on_edge('top')
-        elif direction == Directions.LEFT:
-            return self._board.get_empty_positions_on_edge('right')
-        elif direction == Directions.RIGHT:
-            return self._board.get_empty_positions_on_edge('left')
-        return []
-    
+    @staticmethod
+    def _bonus_choices(max_tile: int) -> List[Tile]:
+        """Up to 3 consecutive bonus values from 6 to max_tile / 8; the tile placed is one of them.
+        48 -> [6], 96 -> [6, 12], 384 -> 3 in a row from [6, 12, 24, 48]."""
+        values = []
+        value = 6
+        while value <= max_tile // 8:
+            values.append(value)
+            value *= 2
+        if len(values) > BONUS_HINT_SIZE:
+            start = random.randint(0, len(values) - BONUS_HINT_SIZE)
+            values = values[start:start + BONUS_HINT_SIZE]
+        return [Tile(v) for v in values]
+
     def _update_score(self):
         """Update the current score based on board state."""
         # Score is typically sum of all tiles >= 3
@@ -121,16 +131,25 @@ class GameEngine:
             self._state = GameState.WON
     
     def get_game_info(self):
-        """Return dict with current score, moves, state, next tile, board."""
+        """Everything a player or bot needs to choose a move.
+
+        Returns a dict with:
+            board:      copy of the current grid (list of rows of Tile)
+            next_tiles: what the next move may place: [tile] normally, or up to 3 possible bonus tiles
+            next_moves: Directions -> MoveResult (grid + spawn_cells), or None if that direction does nothing
+            score, moves, state
+        """
         if self._board is None:
             logs.getError("Board not initialized")
             return None
 
         return {
+            "board": self._board.get_grid(),
+            "next_tiles": self._next_tiles,
+            "next_moves": self._next_moves,
             "score": self._score,
             "moves": self._moves,
             "state": self._state,
-            "next_tile": self._next_tile
         }
     
     def reset_game(self):
@@ -139,7 +158,7 @@ class GameEngine:
         self._score = 0
         self._moves = 0
         self._state = GameState.ONGOING
-        self._next_tile = None
+        self._next_tiles = None
         self.setup_initial_state()
 
     def display(self):

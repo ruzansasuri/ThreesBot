@@ -1,6 +1,5 @@
-
-
 import random
+from dataclasses import dataclass
 from typing import Dict, List, Tuple
 
 from src.enums import GameState
@@ -9,7 +8,17 @@ from src.logs import LEVELS, Logs
 from src.tile import Tile, EMPTY
 
 Grid = List[List[Tile]]
-NextMoves = Dict[Directions, Grid | None]
+
+
+@dataclass(frozen=True)
+class MoveResult:
+    """Outcome of one swipe: the board after it, and where the next tile may spawn
+    (the far-end cell of every line that moved)."""
+    grid: Grid
+    spawn_cells: List[Tuple[int, int]]
+
+
+NextMoves = Dict[Directions, MoveResult | None]
 
 logs = Logs()
 
@@ -129,30 +138,6 @@ class Board:
             return None
         return EMPTY, tile1.merge(tile2)
         
-    def get_empty_positions_on_edge(self, edge: str) -> List[Tuple[int, int]]:
-        positions = []
-        if edge == 'top':
-            row = 0
-            for col in range(self.width):
-                if not self.is_occupied(row, col):
-                    positions.append((row, col))
-        elif edge == 'bottom':
-            row = self.length - 1
-            for col in range(self.width):
-                if not self.is_occupied(row, col):
-                    positions.append((row, col))
-        elif edge == 'left':
-            col = 0
-            for row in range(self.length):
-                if not self.is_occupied(row, col):
-                    positions.append((row, col))
-        elif edge == 'right':
-            col = self.width - 1
-            for row in range(self.length):
-                if not self.is_occupied(row, col):
-                    positions.append((row, col))
-        return positions
-        
     def move(self, direction: Directions) -> bool:
         """
         Move and merge tiles in the given direction.
@@ -228,31 +213,36 @@ class Board:
         return moved
 
     def get_next_moves(self) -> NextMoves:
-        """Play out every direction. Value is the resulting grid, or None if that direction does nothing."""
+        """Play out every direction. Value is a MoveResult, or None if that direction does nothing."""
         next_moves = {}
         for direction in Directions:
             next_moves[direction] = self.find_turn(direction)
             logs.getDebug(f"{direction.name}: {next_moves[direction]}")
         return next_moves
 
+    def get_grid(self) -> Grid:
+        """A copy of the current board. Tiles are immutable, so copying the rows is enough."""
+        return [row[:] for row in self._board]
+
     def set_grid(self, grid: Grid) -> None:
         self._board = grid
         self._numTiles = sum(1 for row in grid for tile in row if not tile.is_empty())
 
-    def find_turn(self, direction: Directions, grid: Grid=None) -> Grid | None:
+    def find_turn(self, direction: Directions, grid: Grid=None) -> MoveResult | None:
             """
             Move and merge tiles in the given direction.
-            The term next_tile might be confusing. Think of it as a FIFO queue. 
+            The term next_tile might be confusing. Think of it as a FIFO queue.
             We start at the beginning and the "next item" will be the one that moves into the current items spot.
-            
+
             Args:
                 direction: Direction to move (DIRECTIONS enum)
             Returns:
-                Grid if something moved, None if nothing moved.
+                MoveResult(grid, spawn_cells) if something moved, None if nothing moved.
+                spawn_cells holds the far-end (row, col) of each line that moved.
             """
             grid = [row[:] for row in (grid if grid is not None else self._board)]
 
-            moved = False
+            spawn_cells = []
             if direction in (Directions.UP, Directions.LEFT):
                 primary_range = range(self.length)
                 secondary_range = range(self.length)
@@ -263,13 +253,14 @@ class Board:
             # logs.getDebug(f"p: {primary_range}, s: {secondary_range}")
             # Process each line (row or column) independently
             for primary_idx in primary_range:
+                line_moved = False
                 for secondary_idx in secondary_range:
                     # Determine actual row/col based on direction
                     if direction in (Directions.UP, Directions.DOWN):
                         row, col = secondary_idx, primary_idx
                     else:  # LEFT or RIGHT
                         row, col = primary_idx, secondary_idx
-            
+
                     curr_tile = grid[row][col]
                     
                     # Find the furthest valid position for this tile
@@ -296,7 +287,7 @@ class Board:
                     if curr_tile.is_empty() and not next_tile.is_empty():
                         grid[current_row][current_col] = grid[next_row][next_col]
                         grid[next_row][next_col] = EMPTY
-                        moved = True
+                        line_moved = True
                         # logs.getDebug("moved without merge")
                     # Check for merge
                     elif curr_tile.can_merge(next_tile):
@@ -304,13 +295,22 @@ class Board:
                         grid[current_row][current_col] = curr_tile.merge(next_tile)
                         next_tile = EMPTY
                         grid[next_row][next_col] = next_tile
-                        moved = True
+                        line_moved = True
                         # logs.getDebug(f"merged into {curr_tile}")
 
-            return grid if moved else None
+                # After the inner loop, (row, col) is the far end of this line,
+                # which the move just emptied: the only place a new tile can enter it.
+                if line_moved:
+                    spawn_cells.append((row, col))
+
+            return MoveResult(grid, spawn_cells) if spawn_cells else None
 
     def get_all_tiles(self) -> List[Tile]:
         return [tile for row in self._board for tile in row if tile and not tile.is_empty()]
+
+    def get_max_tile(self) -> int:
+        """Value of the largest tile on the board, 0 if empty."""
+        return max((tile.get_value() for tile in self.get_all_tiles()), default=0)
 
     def is_full(self) -> bool:
         return self._numTiles >= self.length * self.width

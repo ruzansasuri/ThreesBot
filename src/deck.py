@@ -24,7 +24,7 @@ class Deck:
 
     def draw_tile(self):
         if not self._tiles:
-            logs.getWarning("No more tiles to draw. New deck.")
+            logs.getDebug("No more tiles to draw. New deck.")
             self.new_deck()
             self.shuffle()
         return self._tiles.pop()

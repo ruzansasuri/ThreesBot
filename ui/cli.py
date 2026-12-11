@@ -65,7 +65,7 @@ class GameRunner:
         info = self._game_engine.get_game_info()
         print(f"\nScore: {info['score']}")
         print(f"Moves: {info['moves']}")
-        print(f"Next tile: {info['next_tile']}")
+        print(f"Next tile: {' / '.join(str(t) for t in info['next_tiles'])}")
 
     def display_game_over(self):
         """Display game over message."""

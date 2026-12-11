@@ -1,0 +1,4 @@
+{
+  "files.exclude": { "runs": true },
+  "search.exclude": { "runs": true }
+}
