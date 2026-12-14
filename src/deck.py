@@ -1,7 +1,7 @@
 import random
 
 from src.tile import Tile
-from src.logs import Logs, LEVELS
+from src.logs import Logs
 
 
 logs = Logs()
@@ -24,7 +24,7 @@ class Deck:
 
     def draw_tile(self):
         if not self._tiles:
-            logs.getDebug("No more tiles to draw. New deck.")
+            logs.debug("No more tiles to draw. New deck.")
             self.new_deck()
             self.shuffle()
         return self._tiles.pop()
@@ -56,10 +56,10 @@ class Deck:
     
 def main():
     deck = Deck()
-    logs.getInfo(f"Board: {deck.get_initial_state()}")
-    logs.getInfo(f"Deck: {deck}")
-    # logs.getInfo(f"one tile: {deck}")
+    logs.info(f"Board: {deck.get_initial_state()}")
+    logs.info(f"Deck: {deck}")
+    # logs.info(f"one tile: {deck}")
 
 if __name__ == "__main__":
-    logs.setLevel(LEVELS.DEBUG)
+    logs.start()
     main()

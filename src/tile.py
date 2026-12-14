@@ -34,13 +34,13 @@ class Tile:
     
     def merge(self, other: 'Tile'):
         if not self.can_merge(other):
-            logs.getError("Tiles cannot be merged")
+            logs.error("Tiles cannot be merged")
             return None
         return self._merge(other)
     
     def is_empty(self):
         if self._value is None:
-            logs.getWarning("Tile value is None")
+            logs.warning("Tile value is None")
             return True
         return self._value == 0
 

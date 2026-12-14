@@ -1,7 +1,10 @@
 
+from datetime import datetime
 from enum import IntEnum
 import logging
-import threading
+from pathlib import Path
+
+LOG_DIR = Path(__file__).resolve().parent.parent / "logs"
 
 
 class LEVELS(IntEnum):
@@ -10,70 +13,32 @@ class LEVELS(IntEnum):
     WARNING = logging.WARNING
     ERROR = logging.ERROR
 
+
 class Logs:
-    _instance = None
-    _lock = threading.Lock()
-    
-    _logs = None
-    _level = None
+    """The game's debug log, and the only code that writes it. Silent until start() is called."""
 
-    def __new__(cls):
-        if cls._instance is None:
-            with cls._lock:
-                if cls._instance is None:
-                    cls._instance = super().__new__(cls)
-        return cls._instance
-    
     def __init__(self):
-        if self._logs is None:
-            self._logs = logging.getLogger("ThreesBot")
-            self.setLevel(logging.INFO)
-    
-    def shutdown(self):
-        if self._logs is not None:
-            self._logs = None
-            self._level = None
+        self._logger = logging.getLogger("ThreesBot")    # the same logger every time
+        if not self._logger.handlers:
+            self._logger.addHandler(logging.NullHandler())
 
-    def setLevel(self, level):
-        if self._logs is not None:
-            self._logs.setLevel(level)
-            self._level = level
+    def start(self, level=LEVELS.DEBUG):
+        """Start a new log file for this run."""
+        LOG_DIR.mkdir(exist_ok=True)
+        path = LOG_DIR / f"{datetime.now():%Y-%m-%d_%H-%M-%S}.log"
+        handler = logging.FileHandler(path, encoding="utf-8")
+        handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(message)s"))
+        self._logger.addHandler(handler)
+        self._logger.setLevel(level)
 
-    def getInfo(self, msg):
-        if self._logs is not None:
-            self._logs.info(msg)
-        if self._level == logging.DEBUG:
-            self._printMessage(msg, logging.INFO)
-    
-    def getWarning(self, msg):
-        if self._logs is not None:
-            self._logs.warning(msg)
-        if self._level == logging.DEBUG:
-            self._printMessage(msg, logging.WARNING)
+    def debug(self, msg):
+        self._logger.debug(msg)
 
-    def getError(self, msg):
-        if self._logs is not None:
-            self._logs.error(msg)
-        if self._level == logging.DEBUG:
-            self._printMessage(msg, logging.ERROR)
+    def info(self, msg):
+        self._logger.info(msg)
 
-    def getDebug(self, msg):
-        if self._logs is not None:
-            self._logs.debug
-        if self._level == logging.DEBUG:
-            self._printMessage(msg, logging.DEBUG)
+    def warning(self, msg):
+        self._logger.warning(msg)
 
-    def _printMessage(self, msg="", level=logging.INFO):
-        match level:
-            case logging.DEBUG:
-                print(f"Debug:::::::{msg}")
-            case logging.INFO:
-                print(f"Info::::::::{msg}")
-            case logging.WARNING:
-                print(f"Warning:::::{msg}")
-            case logging.ERROR:
-                print(f"Error:::::::{msg}")
-            case _:
-                print(f"Log:::::::::{msg}")
-
-logs = Logs()
+    def error(self, msg):
+        self._logger.error(msg)

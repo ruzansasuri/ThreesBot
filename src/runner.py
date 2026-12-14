@@ -4,15 +4,19 @@ A policy is any function that takes get_game_info() and returns a Directions val
 """
 import json
 import random
+import re
 import statistics
 import time
 from collections import Counter
 from datetime import datetime
 from pathlib import Path
-from typing import Callable, Dict, List
+from typing import Callable, Dict, Iterator, List
 
+from src.board import Board
 from src.enums import Directions, GameState
 from src.game import GameEngine
+from src.logs import Logs
+from src.tile import Tile
 
 Policy = Callable[[dict], Directions]
 
@@ -24,16 +28,26 @@ def random_policy(info: dict) -> Directions:
 
 
 def play_game(policy: Policy, max_moves: int = 100_000) -> Dict:
-    """Play one game to the end and return its result."""
+    """Play one game to the end and return its result, plus the starting board and turns to replay it.
+    A turn is tile + direction + position: "2L0" = swiped left, a 2 appeared in row 0.
+    For up/down the position is the column."""
     game = GameEngine()
     game.setup_initial_state()
 
     info = game.get_game_info()
+    start = str(game.get_board())
+    turns = []
     while info["state"] == GameState.ONGOING and info["moves"] < max_moves:
         direction = policy(info)
+        result = info["next_moves"].get(direction)
         if not game.make_move(direction):
             raise ValueError(f"Policy chose an illegal move: {direction}")
         info = game.get_game_info()
+
+        # the swipe empties every spawn cell, so the one now filled is the new tile
+        row, col = next((r, c) for r, c in result.spawn_cells if not info["board"][r][c].is_empty())
+        position = col if direction in (Directions.UP, Directions.DOWN) else row
+        turns.append(f"{info['board'][row][col]}{direction.name[0]}{position}")
 
     max_tile = max(tile.get_value() for row in info["board"] for tile in row)
     return {
@@ -41,7 +55,25 @@ def play_game(policy: Policy, max_moves: int = 100_000) -> Dict:
         "moves": info["moves"],
         "max_tile": max_tile,
         "state": info["state"].name,
+        "start": start,
+        "turns": " ".join(turns),
     }
+
+
+def replay(start: str, turns: str) -> Iterator[str]:
+    """Recreate a logged game: yield the starting board, then the board after each turn."""
+    board = Board()
+    board.set_grid([[Tile(int(value)) for value in row.split()] for row in start.split("/")])
+    yield str(board)
+    for turn in turns.split():
+        tile, letter, position = re.fullmatch(r"(\d+)([LRUD])(\d+)", turn).groups()
+        direction = next(d for d in Directions if d.name[0] == letter)
+        result = board.find_turn(direction)
+        board.set_grid(result.grid)
+        axis = 1 if direction in (Directions.UP, Directions.DOWN) else 0
+        row, col = next(cell for cell in result.spawn_cells if cell[axis] == int(position))
+        board.set_tile(row, col, Tile(int(tile)))
+        yield str(board)
 
 
 def run_games(policy: Policy, n: int = 10, seed: int | None = None,
@@ -84,21 +116,19 @@ def summarize(results: List[Dict], max_rows: int = 20) -> str:
 RUNS_DIR = Path(__file__).resolve().parent.parent / "runs"
 
 
-def start_log(strategy: str, seed: int | None, games: int, minutes: float | None) -> Path:
-    """Create runs/<date>_<time>_<strategy>.jsonl with the run settings as its first line."""
-    now = datetime.now()
-    RUNS_DIR.mkdir(exist_ok=True)
-    path = RUNS_DIR / f"{now:%Y-%m-%d_%H-%M-%S}_{strategy}.jsonl"
-    header = {"time": now.isoformat(timespec="seconds"), "strategy": strategy,
-              "seed": seed, "games": games, "minutes": minutes}
-    path.write_text(json.dumps(header) + "\n")
-    return path
+class RunFile:
+    """The output of one bot run: a settings line, then one line per finished game."""
 
+    def __init__(self, strategy: str, seed: int, games: int, minutes: float | None):
+        now = datetime.now()
+        RUNS_DIR.mkdir(exist_ok=True)
+        self.path = RUNS_DIR / f"{now:%Y-%m-%d_%H-%M-%S}_{strategy}.jsonl"
+        self._file = self.path.open("w", buffering=1)    # kept open; every line is written immediately
+        self.save({"time": now.isoformat(timespec="seconds"), "strategy": strategy,
+                   "seed": seed, "games": games, "minutes": minutes})
 
-def log_game(path: Path, result: Dict) -> None:
-    """Append one finished game as a single line. A game cut off mid-play never reaches here."""
-    with path.open("a") as f:
-        f.write(json.dumps(result) + "\n")
+    def save(self, data: Dict) -> None:
+        self._file.write(json.dumps(data) + "\n")
 
 
 POLICIES: Dict[str, Policy] = {
@@ -115,19 +145,29 @@ if __name__ == "__main__":
     parser.add_argument("--seed", type=int, default=None, help="repeat the same games")
     parser.add_argument("--minutes", type=float, default=None,
                         help="stop starting new games after this long; the current game still finishes")
+    parser.add_argument("--debug", action="store_true", help="write the game's debug log to logs/")
+    parser.add_argument("--replay", metavar="LINE", help="replay one game, given its line from a run file")
     args = parser.parse_args()
+    if args.replay:
+        game = json.loads(args.replay)
+        for turn, board in zip(["start"] + game["turns"].split(), replay(game["start"], game["turns"])):
+            print(f"{turn:>5}  {board}")
+        raise SystemExit
+    if args.debug:
+        Logs().start()
+    seed =args.seed if args.seed is not None else random.randrange(2**32)
 
-    path = start_log(args.strategy, args.seed, args.games, args.minutes)
+    run = RunFile(args.strategy, seed, args.games, args.minutes)
     done: List[Dict] = []
 
     def record(result: Dict) -> None:
-        log_game(path, result)
+        run.save(result)
         done.append(result)
 
     try:
-        run_games(POLICIES[args.strategy], n=args.games, seed=args.seed,
+        run_games(POLICIES[args.strategy], n=args.games, seed=seed,
                   on_game=record, minutes=args.minutes)
     except KeyboardInterrupt:
-        print("interrupted: the game in progress was not logged")
+        print("interrupted: the game in progress was not saved")
     print(summarize(done))
-    print(f"{len(done)} games logged to {path}")
+    print(f"{len(done)} games saved to {run.path}")

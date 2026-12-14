@@ -7,3 +7,6 @@ __pycache__/
 
 # Bot run logs (src/runner.py)
 runs/
+
+# Game debug logs (src/logs.py)
+/logs/

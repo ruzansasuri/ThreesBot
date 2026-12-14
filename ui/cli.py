@@ -1,8 +1,9 @@
 
+import argparse
 import os
 from src.enums import GameState, Messages
 from src.game import GameEngine
-from src.logs import LEVELS, Logs
+from src.logs import Logs
 
 
 logs = Logs()
@@ -19,7 +20,7 @@ class GameRunner:
         """Start and run the game."""
         # Create new game
         if self._game_engine is None:
-            logs.getError("Game engine not initialized")
+            logs.error("Game engine not initialized")
             return       
         self._game_engine.setup_initial_state()
         
@@ -28,7 +29,7 @@ class GameRunner:
             # Clear screen and show current state
             self.clear_screen()
             self.display_header()
-            self._game_engine.display()
+            print(self._game_engine.get_board().render())
             self.display_game_info()
             game_info = self._game_engine.get_game_info()
             # Check if game is over
@@ -49,10 +50,10 @@ class GameRunner:
             if direction:
                 success = self._game_engine.make_move(direction)
                 if not success:
-                    logs.getInfo(f"Invalid move in the {msg_direction} direction.")
+                    logs.info(f"Invalid move in the {msg_direction} direction.")
                     input(f"❌ {Messages.BAD_MOVE} Press Enter...")
             else:
-                logs.getWarning(f"Invalid input {move}")
+                logs.warning(f"Invalid input {move}")
                 input(f"❓ {Messages.BAD_INPUT} Press Enter...")
 
     def display_header(self):
@@ -84,7 +85,10 @@ class GameRunner:
         os.system('cls' if os.name == 'nt' else 'clear')
 
 if __name__ == "__main__":
-    logs.setLevel(LEVELS.DEBUG)
+    parser = argparse.ArgumentParser(description="Play Threes.")
+    parser.add_argument("--silent", action="store_true", help="don't write a debug log")
+    if not parser.parse_args().silent:
+        logs.start()
     game_runner = GameRunner()
     game_runner.clear_screen()
     game_runner.start_game()

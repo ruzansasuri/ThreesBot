@@ -68,7 +68,7 @@ class GameEngine:
             self._update_score()
             self._refresh_next_moves() 
         else:
-            logs.getError("Board not initialized")
+            logs.error("Board not initialized")
 
 
     def _add_new_tile(self, spawn_cells: List[Tuple[int, int]]):
@@ -140,7 +140,7 @@ class GameEngine:
             score, moves, state
         """
         if self._board is None:
-            logs.getError("Board not initialized")
+            logs.error("Board not initialized")
             return None
 
         return {
@@ -161,8 +161,8 @@ class GameEngine:
         self._next_tiles = None
         self.setup_initial_state()
 
-    def display(self):
-        self._board.print_board()
+    def get_board(self) -> Board:
+        return self._board
 
     def parse_move_lrud(self, move):
         """Convert user input to Direction enum."""
@@ -173,12 +173,3 @@ class GameEngine:
             'd': (Directions.DOWN, 'Down')
         }
         return move_map.get(move) or (None, None)
-
-def main():
-    game = GameState()
-    game.printCurrentState()
-    logs.getInfo(game.generate_next_tile())
-    # game.start()
-
-if __name__ == "__main__":
-    main()
