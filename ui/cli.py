@@ -72,11 +72,7 @@ class GameRunner:
         """Display game over message."""
         info = self._game_engine.get_game_info()
         print("\n" + "=" * 40)
-        if info['state'] == 'WON':
-            print("🎉 Congratulations! You won! 🎉")
-        else:
-            print("💀 GAME OVER! 💀")
-        print(f"Final Score: {info['score']}")
+        print(f"Game over! Final score: {info['score']}")
         print(f"Total Moves: {info['moves']}")
         print("=" * 40)
     

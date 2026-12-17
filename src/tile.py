@@ -4,14 +4,16 @@ from src.logs import Logs
 
 logs = Logs()
 
+VALID_VALUES = {0, 1, 2, 3, 6, 12, 24, 48, 96, 192, 384, 768, 1536, 3072, 6144, 12288,
+                24576, 49152, 98304}
+
 @dataclass(frozen=True)
 class Tile:
     """A class representing a tile in Threes!."""
     _value: int = 0
-    _accepted_basics = [0, 1, 2]
 
     def __post_init__(self):
-        if self._value not in self._accepted_basics and (self._value < 3 or self._value % 3 != 0):
+        if self._value not in VALID_VALUES:
             raise ValueError(f"Invalid tile value: {self._value}")
 
     def get_value(self):
