@@ -1,7 +1,7 @@
 import random
 from typing import List, Tuple
 
-from src.board import Board, NextMoves
+from src.board import Board, MoveResult, NextMoves
 from src.enums import Directions, GameState
 from src.logs import Logs
 from src.tile import Tile
@@ -48,7 +48,6 @@ class GameEngine:
         self._moves += 1
         self._add_new_tile(result.spawn_cells)       # place the previewed tile in a moved line, draw the next one
         self._update_score()
-        self._check_game_state()                     # win check
         self._refresh_next_moves()                   # results for the next turn; sets GAME_OVER if none
         return True
 
@@ -59,7 +58,7 @@ class GameEngine:
             self._state = GameState.GAME_OVER
     
     def setup_initial_state(self):
-        """Place starting tiles on board (typically 9 tiles: four 1s, four 2s, one 3)."""
+        """Place the 9 starting tiles, dealt from a normal 12-card deck, then draw the first preview."""
         if self._board is not None and self._deck is not None:
             start_tiles = self._deck.get_initial_state()
             self._board.set_start_tiles(start_tiles)
@@ -124,12 +123,6 @@ class GameEngine:
         
         self._score = total
 
-    def _check_game_state(self):
-        """Check if the game is won. Game over is handled by _refresh_next_moves."""
-        max_tile = max((tile.get_value() for tile in self._board.get_all_tiles()), default=0)
-        if max_tile >= 6144:  # Adjust this threshold as needed
-            self._state = GameState.WON
-    
     def get_game_info(self):
         """Everything a player or bot needs to choose a move.
 
@@ -146,21 +139,14 @@ class GameEngine:
         return {
             "board": self._board.get_grid(),
             "next_tiles": self._next_tiles,
-            "next_moves": self._next_moves,
+            "next_moves": {direction: None if result is None    # a copy: the game's own results stay untouched
+                           else MoveResult([row[:] for row in result.grid], list(result.spawn_cells))
+                           for direction, result in self._next_moves.items()},
             "score": self._score,
             "moves": self._moves,
             "state": self._state,
         }
     
-    def reset_game(self):
-        """Clear board and reset state for new game."""
-        self._board.reset()
-        self._score = 0
-        self._moves = 0
-        self._state = GameState.ONGOING
-        self._next_tiles = None
-        self.setup_initial_state()
-
     def get_board(self) -> Board:
         return self._board
 

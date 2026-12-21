@@ -8,15 +8,15 @@ logs = Logs()
 
 class Deck:
     """A class representing a deck of tiles in Threes!."""
-    _tiles = None
+
+    def __init__(self):
+        self._tiles = []
 
     def get_initial_state(self):
-        self.new_deck(3)
-        ini_board = [Tile(x + 1) for x in range(3)]
+        """The 9 starting tiles, dealt from a normal 12-card deck. The 3 left over are the first previews."""
+        self.new_deck()
         self.shuffle()
-        for _ in range(6):
-            ini_board.append(self._tiles.pop())
-        return ini_board
+        return [self._tiles.pop() for _ in range(9)]
 
 
     def shuffle(self):

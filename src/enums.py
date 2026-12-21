@@ -10,7 +10,6 @@ class Directions(Enum):
 
 class GameState(Enum):
     ONGOING = 0
-    WON = 1
     GAME_OVER = 2
 
 class Messages(StrEnum):

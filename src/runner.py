@@ -1,7 +1,4 @@
-"""Play games without the CLI, so bots can be run and compared.
-
-A policy is any function that takes get_game_info() and returns a Directions value.
-"""
+"""Play games without the CLI, so bots can be run and compared. The bots are in src/bots/."""
 import json
 import random
 import re
@@ -10,24 +7,17 @@ import time
 from collections import Counter
 from datetime import datetime
 from pathlib import Path
-from typing import Callable, Dict, Iterator, List
+from typing import Callable, Dict, Iterator, List, Type
 
 from src.board import Board
+from src.bots import BOTS, Bot
 from src.enums import Directions, GameState
 from src.game import GameEngine
 from src.logs import Logs
 from src.tile import Tile
 
-Policy = Callable[[dict], Directions]
 
-
-def random_policy(info: dict) -> Directions:
-    """Baseline: pick any legal move."""
-    legal = [d for d, result in info["next_moves"].items() if result is not None]
-    return random.choice(legal)
-
-
-def play_game(policy: Policy, max_moves: int = 100_000) -> Dict:
+def play_game(bot: Bot, max_moves: int = 100_000) -> Dict:
     """Play one game to the end and return its result, plus the starting board and turns to replay it.
     A turn is tile + direction + position: "2L0" = swiped left, a 2 appeared in row 0.
     For up/down the position is the column."""
@@ -38,10 +28,10 @@ def play_game(policy: Policy, max_moves: int = 100_000) -> Dict:
     start = str(game.get_board())
     turns = []
     while info["state"] == GameState.ONGOING and info["moves"] < max_moves:
-        direction = policy(info)
+        direction = bot.choose(info)
         result = info["next_moves"].get(direction)
         if not game.make_move(direction):
-            raise ValueError(f"Policy chose an illegal move: {direction}")
+            raise ValueError(f"Bot chose an illegal move: {direction}")
         info = game.get_game_info()
 
         # the swipe empties every spawn cell, so the one now filled is the new tile
@@ -76,10 +66,10 @@ def replay(start: str, turns: str) -> Iterator[str]:
         yield str(board)
 
 
-def run_games(policy: Policy, n: int = 10, seed: int | None = None,
+def run_games(bot_class: Type[Bot], n: int = 10, seed: int | None = None,
               on_game: Callable[[Dict], None] | None = None,
               minutes: float | None = None) -> List[Dict]:
-    """Play up to n games with the same policy. A seed makes the runs repeatable.
+    """Play up to n games, each with a new bot of bot_class. A seed makes the runs repeatable.
     on_game is called with each result as soon as that game finishes.
     minutes stops starting new games once the time is up; a game in progress always finishes."""
     if seed is not None:
@@ -89,7 +79,7 @@ def run_games(policy: Policy, n: int = 10, seed: int | None = None,
     for _ in range(n):
         if deadline and time.monotonic() >= deadline:
             break
-        result = play_game(policy)
+        result = play_game(bot_class())
         results.append(result)
         if on_game:
             on_game(result)
@@ -131,17 +121,12 @@ class RunFile:
         self._file.write(json.dumps(data) + "\n")
 
 
-POLICIES: Dict[str, Policy] = {
-    "random": random_policy,
-}
-
-
 if __name__ == "__main__":
     import argparse
 
     parser = argparse.ArgumentParser(description="Play Threes games with a bot strategy.")
     parser.add_argument("-n", "--games", type=int, default=10, help="number of games to play")
-    parser.add_argument("-s", "--strategy", choices=POLICIES.keys(), default="random", help="which bot plays")
+    parser.add_argument("-s", "--strategy", choices=BOTS.keys(), default="random", help="which bot plays")
     parser.add_argument("--seed", type=int, default=None, help="repeat the same games")
     parser.add_argument("--minutes", type=float, default=None,
                         help="stop starting new games after this long; the current game still finishes")
@@ -165,7 +150,7 @@ if __name__ == "__main__":
         done.append(result)
 
     try:
-        run_games(POLICIES[args.strategy], n=args.games, seed=seed,
+        run_games(BOTS[args.strategy], n=args.games, seed=seed,
                   on_game=record, minutes=args.minutes)
     except KeyboardInterrupt:
         print("interrupted: the game in progress was not saved")

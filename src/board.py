@@ -33,16 +33,6 @@ class Board:
         self.length = length
         self.width = width
 
-    def reset(self) -> None:
-        self.force_state([[0 for _ in range(self.width)] for _ in range(self.length)])
-
-    def force_state(self, state) -> bool:
-        if len(state) != self.length or any(len(row) != self.width for row in state):
-            return False
-        self._board = state
-        self._numTiles = sum(1 for row in state for cell in row if not cell.is_empty())
-        return True
-    
     def set_start_tiles(self, initial_tiles: List[Tile]) -> bool:
         for tile in initial_tiles:
             random_pos = (random.randint(0, self.length - 1), random.randint(0, self.width - 1))
@@ -75,68 +65,9 @@ class Board:
         self._numTiles += 1
         return True
     
-    def count_ones_twos(self):
-        ones = sum(1 for row in self._board for tile in row if tile.get_value() == 1)
-        twos = sum(1 for row in self._board for tile in row if tile.get_value() == 2)
-        return ones, twos
-    
-    def can_move(self, direction: Directions) -> bool:
-        # Check if any move is possible in the given direction
-        for row in range(len(self._board)):
-            for col in range(len(self._board[row])):
-                tile = self.get_tile(row, col)
-                # Skip empty cells
-                if not tile or tile.is_empty():
-                    continue
-                
-                # Check if this tile can move in the given direction
-                if self._can_tile_move(row, col, direction):
-                    return True
-        
-        return False
-    
-    def _can_tile_move(self, row, col, direction: Directions):
-        """
-        Check if a specific tile can move in the given direction.
-        
-        Args:
-            row, col: Position of the tile
-            direction: Direction to check
-            
-        Returns:
-            bool: True if tile can move
-        """
-        current_tile = self.get_tile(row, col)
-        
-        # Get the next position in the direction
-        next_row, next_col = row - direction.value[0], col - direction.value[1]  
-        
-        # If next position is out of bounds, can't move
-        if not self._is_valid_position(next_row, next_col):
-            return False
-        
-        next_tile = self.get_tile(next_row, next_col)
-        
-        # Can move if next position is empty
-        if next_tile.is_empty():
-            return True
-        
-        # Can move if tiles can merge (Threes rules)
-        return self._can_tiles_merge(current_tile, next_tile)
-    
-    def _can_tiles_merge(self, tile1: Tile, tile2: Tile) -> bool:
-        if not tile1 or not tile2:
-            return False
-        return tile1.can_merge(tile2)
-
     def _is_valid_position(self, row, col):
         return 0 <= row < self.length and 0 <= col < self.width
-    
-    def merge_tiles(self, tile1: Tile, tile2: Tile) -> Tuple[Tile, Tile]:
-        if not tile1 or not tile2:
-            return None
-        return EMPTY, tile1.merge(tile2)
-        
+
     def get_next_moves(self) -> NextMoves:
         """Play out every direction. Value is a MoveResult, or None if that direction does nothing."""
         next_moves = {}
@@ -154,6 +85,9 @@ class Board:
         return "/".join(" ".join(str(tile) for tile in row) for row in self._board)
 
     def set_grid(self, grid: Grid) -> None:
+        if len(grid) != self.length or any(len(row) != self.width for row in grid) \
+                or not all(isinstance(tile, Tile) for row in grid for tile in row):
+            raise ValueError(f"set_grid needs a {self.length}x{self.width} grid of Tiles")
         self._board = grid
         self._numTiles = sum(1 for row in grid for tile in row if not tile.is_empty())
 
@@ -240,9 +174,6 @@ class Board:
     def get_max_tile(self) -> int:
         """Value of the largest tile on the board, 0 if empty."""
         return max((tile.get_value() for tile in self.get_all_tiles()), default=0)
-
-    def is_full(self) -> bool:
-        return self._numTiles >= self.length * self.width
 
     def render(self) -> str:
         """The board as a bordered grid, for a view to print."""
