@@ -72,7 +72,20 @@ Status key: `[x]` done · `[ ]` open (⚠️ partial, ❌ not started). Location
 
 - [x] **N-1** Refactor so each launch of the runner creates a Bot object from the chosen bot (for example greedy) and runs it through polymorphism.
 - [ ] **N-2** Run and test everything to make sure it works.
-- [ ] ⚠️ **N-3** Card counting.
-  *Now:* `DeckCounter` (src/bots/deck_counter.py) is a record only: `fill`, `remove`, `remaining`; the bot decides when to call them. Removing the last card refills it to 4/4/4. Unit tests in `tests/test_deck_counter.py` pass (2026-12-21). No bot uses it yet.
-- [ ] **N-4** (Maybe) Create and run expectimax.
+- [x] **N-3** Card counting.
+  *Resolved:* `DeckCounter` (src/bots/deck_counter.py) is a record only: `fill`, `remove`, `remaining`; the bot decides when to call them. Removing the last card refills it to 4/4/4. Unit tests in `tests/test_deck_counter.py` pass (2026-12-21). `ExpectimaxBot` uses it for the odds of unknown tiles.
+- [x] **N-4** (Maybe) Create and run expectimax.
+  *Resolved:* `ExpectimaxBot` (src/bots/expectimax.py), with `Lookahead` (src/bots/lookahead.py) and the runner's `--depth` flag. Run 2026-12-21: depth 1 and 2 at 100 games each, depth 3 at 20 different games (seeds 1–5, plus 15 from seed 6), depth 4 at 2 games. Depth 3: 1536 in 5 of 20, 768 in 14, 384 in 1, about 50 s per game. 8 games reached 1536 in all, none higher.
+- [ ] **N-6** Study the games that reach 1536 against those that stall at 768, to find strategies a human can play.
+  Games (one JSON game per line; line 1 of each file is the run's settings):
+  - 1536: `runs/2026-12-21_12-31-25_expectimax_depth4_seed1.jsonl` line 2 (depth 4)
+  - 1536: `runs/2026-12-21_12-09-58_expectimax_depth3.jsonl` line 2 (depth 3, seed 1)
+  - 1536: `runs/2026-12-21_12-14-30_expectimax_depth3.jsonl` line 2 (depth 3, seed 4)
+  - 1536: `runs/2026-12-21_13-02-25_expectimax_depth2_seed1.jsonl` lines 63 and 86 (depth 2)
+  - 1536: `runs/2026-12-21_15-19-19_expectimax_depth3_seed6.jsonl` lines 4, 7 and 8 (depth 3)
+  - 768: the same depth-3 file, lines 2, 3, 5, 6, 9, 10, 11, 12, 13 and 16
+  - 768: the depth-2 file, lines 3, 10, 14, 15, 19, 24, 28, 31, 38, 41, 44, 45, 46, 49, 51, 53, 55, 59, 64, 69, 71, 74, 77, 78, 82, 84, 85, 88, 98, 101
+  First statistics (where the biggest tile sits, which directions are used, how many 1s and 2s are on the board), then a step-through replay in the terminal (Enter = next move, `b` = back) of the moments they point to.
+  Code to build on: `replay` in `src/runner.py` rebuilds every board of a game from its `start` and `turns`; `Board.render` in `src/board.py` draws a board as the CLI shows it (`ui/cli.py`, `start_game`).
+  *Waiting on:* which statistics to compute first.
 - [ ] **N-5** Create Stycobot.
