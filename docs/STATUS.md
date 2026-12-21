@@ -1,6 +1,6 @@
 # ThreesBot: engine status checklist
 
-**Last reviewed:** 2026-12-16
+**Last reviewed:** 2026-12-21
 **Scope:** `src/board.py`, `src/game.py`, `src/deck.py`, `src/tile.py`, `src/logs.py`, `src/runner.py`, `src/bots/`, `ui/cli.py`
 
 Status key: `[x]` done · `[ ]` open (⚠️ partial, ❌ not started). Locations are given as function names, because line numbers go stale.
@@ -73,6 +73,6 @@ Status key: `[x]` done · `[ ]` open (⚠️ partial, ❌ not started). Location
 - [x] **N-1** Refactor so each launch of the runner creates a Bot object from the chosen bot (for example greedy) and runs it through polymorphism.
 - [ ] **N-2** Run and test everything to make sure it works.
 - [ ] ⚠️ **N-3** Card counting.
-  *Now:* `DeckCounter` written (src/bots/deck_counter.py), using the real starting rule (R-9). Not tested against the engine's deck, and no bot uses it yet.
+  *Now:* `DeckCounter` (src/bots/deck_counter.py) is a record only: `fill`, `remove`, `remaining`; the bot decides when to call them. Removing the last card refills it to 4/4/4. Unit tests in `tests/test_deck_counter.py` pass (2026-12-21). No bot uses it yet.
 - [ ] **N-4** (Maybe) Create and run expectimax.
 - [ ] **N-5** Create Stycobot.
