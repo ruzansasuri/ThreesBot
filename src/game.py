@@ -138,7 +138,7 @@ class GameEngine:
 
         return {
             "board": self._board.get_grid(),
-            "next_tiles": self._next_tiles,
+            "next_tiles": list(self._next_tiles),           # a copy: Tiles are immutable, so copying the list is enough
             "next_moves": {direction: None if result is None    # a copy: the game's own results stay untouched
                            else MoveResult([row[:] for row in result.grid], list(result.spawn_cells))
                            for direction, result in self._next_moves.items()},

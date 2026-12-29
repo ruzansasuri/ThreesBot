@@ -6,8 +6,9 @@ import statistics
 import time
 from collections import Counter
 from datetime import datetime
+from functools import partial
 from pathlib import Path
-from typing import Callable, Dict, Iterator, List, Type
+from typing import Callable, Dict, Iterator, List
 
 from src.board import Board
 from src.bots import BOTS, Bot
@@ -66,7 +67,7 @@ def replay(start: str, turns: str) -> Iterator[str]:
         yield str(board)
 
 
-def run_games(bot_class: Type[Bot], n: int = 10, seed: int | None = None,
+def run_games(bot_class: Callable[[], Bot], n: int = 10, seed: int | None = None,
               on_game: Callable[[Dict], None] | None = None,
               minutes: float | None = None) -> List[Dict]:
     """Play up to n games, each with a new bot of bot_class. A seed makes the runs repeatable.
@@ -79,7 +80,9 @@ def run_games(bot_class: Type[Bot], n: int = 10, seed: int | None = None,
     for _ in range(n):
         if deadline and time.monotonic() >= deadline:
             break
+        start = time.monotonic()
         result = play_game(bot_class())
+        result["seconds"] = round(time.monotonic() - start, 1)
         results.append(result)
         if on_game:
             on_game(result)
@@ -109,13 +112,20 @@ RUNS_DIR = Path(__file__).resolve().parent.parent / "runs"
 class RunFile:
     """The output of one bot run: a settings line, then one line per finished game."""
 
-    def __init__(self, strategy: str, seed: int, games: int, minutes: float | None):
+    def __init__(self, strategy: str, seed: int, games: int, minutes: float | None,
+                 depth: int | None = None):
         now = datetime.now()
         RUNS_DIR.mkdir(exist_ok=True)
-        self.path = RUNS_DIR / f"{now:%Y-%m-%d_%H-%M-%S}_{strategy}.jsonl"
+        suffix = f"_depth{depth}" if depth else ""
+        name = f"{now:%Y-%m-%d_%H-%M-%S}_{strategy}{suffix}_seed{seed}"
+        self.path = RUNS_DIR / f"{name}.jsonl"
+        copy = 2
+        while self.path.exists():  # never overwrite: add _2, _3, ...
+            self.path = RUNS_DIR / f"{name}_{copy}.jsonl"
+            copy += 1
         self._file = self.path.open("w", buffering=1)    # kept open; every line is written immediately
         self.save({"time": now.isoformat(timespec="seconds"), "strategy": strategy,
-                   "seed": seed, "games": games, "minutes": minutes})
+                   "seed": seed, "games": games, "minutes": minutes, "depth": depth})
 
     def save(self, data: Dict) -> None:
         self._file.write(json.dumps(data) + "\n")
@@ -130,6 +140,7 @@ if __name__ == "__main__":
     parser.add_argument("--seed", type=int, default=None, help="repeat the same games")
     parser.add_argument("--minutes", type=float, default=None,
                         help="stop starting new games after this long; the current game still finishes")
+    parser.add_argument("--depth", type=int, default=None, help="how many moves ahead expectimax looks")
     parser.add_argument("--debug", action="store_true", help="write the game's debug log to logs/")
     parser.add_argument("--replay", metavar="LINE", help="replay one game, given its line from a run file")
     args = parser.parse_args()
@@ -142,7 +153,8 @@ if __name__ == "__main__":
         Logs().start()
     seed =args.seed if args.seed is not None else random.randrange(2**32)
 
-    run = RunFile(args.strategy, seed, args.games, args.minutes)
+    run = RunFile(args.strategy, seed, args.games, args.minutes, args.depth)
+    bot = partial(BOTS[args.strategy], depth=args.depth) if args.depth else BOTS[args.strategy]
     done: List[Dict] = []
 
     def record(result: Dict) -> None:
@@ -150,7 +162,7 @@ if __name__ == "__main__":
         done.append(result)
 
     try:
-        run_games(BOTS[args.strategy], n=args.games, seed=seed,
+        run_games(bot, n=args.games, seed=seed,
                   on_game=record, minutes=args.minutes)
     except KeyboardInterrupt:
         print("interrupted: the game in progress was not saved")

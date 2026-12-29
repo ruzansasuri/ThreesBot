@@ -10,5 +10,6 @@ Each item is one checklist entry: `- [ ] <marker> **<ID>** <summary>`, followed 
 | 4. Technical debt | D- | ID · Item · Location · Action | Item = summary; Location = file and function; Action = italic text at the end |
 | 5. Open decisions | Q- | ID · Question · Options | Question = summary; Options = detail line, choices separated by " / " |
 | 6. Bots | N- | ID · Step · Status | Step = summary; Status = checkbox |
+| 7. 12/28 todo | T- | ID · Task · Status | Task = summary; Status = checkbox + ⚠️ |
 
 When an item changes: update its checkbox and marker, its *Now:*/*Change:* lines, and the **Last reviewed** date.
